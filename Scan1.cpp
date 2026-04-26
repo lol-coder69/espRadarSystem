@@ -2,8 +2,8 @@
 //pin definitions
 const int PanPin = 18;
 const int TiltPin = 19;
-const int TriggerPin = 5;
-const int EchoPin = 15;
+const int TriggerPin = 26;
+const int EchoPin = 27;
 Servo PanServo;
 Servo TiltServo;
 //Scanning limits
@@ -52,14 +52,14 @@ float getDist() // --- Sensor Read Function ---
 void loop() //Scanning and Data collection  
 {
   bool PanRight = true;// Flag to control the snake pattern direction
-  for(int Tilt = TiltMin; Tilt <= TiltMax; Tilt++)
+  for(int Tilt = TiltMin; Tilt <= TiltMax; Tilt = Tilt+5)
   {
     TiltServo.write(Tilt);
     delay(StepDelay*2);// Inner loop: Pan Right to Left
     if(PanRight)
     {
       // Inner loop: Pan Left to Right
-      for(int Pan = PanMin; Pan <= PanMax; Pan++)
+      for(int Pan = PanMin; Pan <= PanMax; Pan = Pan+5)
       {
         PanServo.write(Pan);
         delay(StepDelay);
