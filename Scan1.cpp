@@ -11,7 +11,7 @@ const int PanMin = 0;
 const int PanMax = 180;
 const int TiltMin = 0;
 const int TiltMax = 180;
-const int StepDelay = 10;
+const int StepDelay = 50;
 void setup()
 {
   Serial.begin(115200);
