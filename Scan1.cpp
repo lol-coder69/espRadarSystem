@@ -70,7 +70,7 @@ void loop() //Scanning and Data collection
     else
     {
       // Inner loop: Pan Right to Left
-      for(int Pan = PanMax; Pan >= PanMin; Pan--)
+      for(int Pan = PanMax; Pan >= PanMin; Pan = Pan-5)
       {
         PanServo.write(Pan);
         delay(StepDelay);
