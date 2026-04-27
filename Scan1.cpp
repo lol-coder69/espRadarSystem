@@ -7,10 +7,10 @@ const int EchoPin = 27;
 Servo PanServo;
 Servo TiltServo;
 //Scanning limits
-const int PanMin = 0;
-const int PanMax = 180;
-const int TiltMin = 0;
-const int TiltMax = 180;
+const int PanMin = 10;
+const int PanMax = 170;
+const int TiltMin = 10;
+const int TiltMax = 170;
 const int StepDelay = 50;
 void setup()
 {
