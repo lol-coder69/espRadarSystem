@@ -123,6 +123,15 @@ void runScan()
   delay(500);
   PanServo.write(90);
   delay(1000);
+  if (Serial.available()) 
+  {
+  char c = Serial.read();
+  if (c == 'X' || c == 'x') 
+  {
+    Serial.println("# Scan aborted");
+    return;
+  }
+}
 }
 void loop() 
 {
