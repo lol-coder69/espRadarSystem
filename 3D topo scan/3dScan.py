@@ -3,6 +3,8 @@ import time
 import serial
 import numpy as np
 import matplotlib.pyplot as plt
+import datetime
+import csv
 
 # CONFIGURATION
 SERIAL_PORT = 'COM3'
@@ -33,6 +35,9 @@ try:
                 if not scanning:
                     sr.write(b'S\n')  # retry if esp32 was still booting
                 continue
+            if line.startswith("# Ready"):
+                print("ESP32 reset mid-scan(most likely servo brownout)")
+                break
             line = raw.decode('utf-8', errors='ignore').strip()
 
             if line == "# Scan start":
@@ -74,6 +79,13 @@ except KeyboardInterrupt:
     print(f"\nScan interrupted by user. Plotting {len(xData)} captured points...")
 except serial.SerialException as e:
     print(f"Error: Could not open {SERIAL_PORT} ({e})")
+
+filename = f"scan_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+with open(filename, 'w', newline='') as f:
+    writer = csv.writer(f)
+    writer.writerow(['pan_deg', 'tilt_deg', 'dist_cm', 'x_cm', 'y_cm', 'z_cm'])
+    writer.writerows(raw_rows)
+print(f"Saved {len(raw_rows)} points to {filename}")
 
 if not xData:
     print("No valid points captured. Check wiring, voltage divider, power, and range.")
