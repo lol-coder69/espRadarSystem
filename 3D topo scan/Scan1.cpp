@@ -1,11 +1,9 @@
 #include <Arduino.h>
 #include <ESP32Servo.h>
-
 const int PanPin = 18;
 const int TiltPin = 19;
 const int TriggerPin = 26;
 const int EchoPin = 27; // Connect HC-SR04 ECHO through a 1k/2k voltage divider!
-
 Servo PanServo;
 Servo TiltServo;
 
@@ -13,9 +11,9 @@ Servo TiltServo;
 const int PanMin = 15;
 const int PanMax = 165;
 const int TiltMin = 45;   // Adjust so sensor clears table/bracket
-const int TiltMax = 150;
+const int TiltMax = 130;
 const int StepDeg = 5;
-const int StepDelay = 70; // Settle time for SG90 before pinging
+const int StepDelay = 50; // Settle time for SG90 before pinging
 const int PingDelay = 55; // Prevents indoor ultrasonic ghosting between samples
 
 void setup() {
@@ -33,7 +31,6 @@ void setup() {
   delay(1500);
   Serial.println("# Ready. Send 'S' to start scan.");
 }
-
 float readSingleDist() 
 {
   digitalWrite(TriggerPin, LOW);
@@ -42,8 +39,9 @@ float readSingleDist()
   delayMicroseconds(10);
   digitalWrite(TriggerPin, LOW);
 
-  // 25000 us timeout ≈ 428 cm max range
-  unsigned long interval = pulseIn(EchoPin, HIGH, 25000);
+
+  // 16000 us timeout ≈ 272 cm max range
+  unsigned long interval = pulseIn(EchoPin, HIGH, 16000);
   if (interval == 0) 
   {
     return -1.0f;
@@ -86,14 +84,33 @@ float getDist()
   if (valid[0] > valid[1]) { float t = valid[0]; valid[0] = valid[1]; valid[1] = t; }
   return valid[1];
 }
-
+bool checkAbort()
+{
+  while(Serial.available()) 
+  {
+    char abort = Serial.read();
+    if(abort == 'X' || abort == 'x')
+    {
+      Serial.println("Scan has been aborted by user");
+      return true;
+    }
+  }
+  return false;
+}
+void returnHome()
+{
+  TiltServo.write(90);
+  delay(500);
+  PanServo.write(90);
+  delay(1000);
+}
 void runScan() 
 {
+  Serial.println("# Scan start");
   TiltServo.write(TiltMin);
   delay(350);
   PanServo.write(PanMin);
   delay(650);
-  Serial.println("# Scan start");
   bool panRight = true;
   for (int tilt = TiltMin; tilt <= TiltMax; tilt += StepDeg) 
   {
@@ -103,6 +120,12 @@ void runScan()
     {
       for (int pan = PanMin; pan <= PanMax; pan += StepDeg)
       {
+        if(checkAbort())
+        {
+          Serial.println("Scan Aborted");
+          returnHome();
+          return;
+        }
         PanServo.write(pan);
         delay(StepDelay);
         Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
@@ -112,6 +135,12 @@ void runScan()
     {
       for (int pan = PanMax; pan >= PanMin; pan -= StepDeg) 
       {
+        if(checkAbort())
+        {
+          Serial.println("Scan Aborted");
+          returnHome();
+          return;
+        }
         PanServo.write(pan);
         delay(StepDelay);
         Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
@@ -120,19 +149,7 @@ void runScan()
     panRight = !panRight;
   }
   Serial.println("# Scan complete. Returning home...");
-  TiltServo.write(90);
-  delay(500);
-  PanServo.write(90);
-  delay(1000);
-  if (Serial.available()) 
-  {
-  char c = Serial.read();
-  if (c == 'X' || c == 'x') 
-  {
-    Serial.println("# Scan aborted");
-    return;
-  }
-}
+  returnHome();
 }
 void loop() 
 {
