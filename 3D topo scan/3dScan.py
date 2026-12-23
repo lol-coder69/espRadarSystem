@@ -6,14 +6,16 @@ import matplotlib.pyplot as plt
 # CONFIGURATION
 SERIAL_PORT = 'COM3'
 BAUD_RATE = 115200
-TILT_CENTER_IS_HORIZON = False  # Set True if Tilt=90 deg points horizontally forward
-
+TILT_CENTER_IS_HORIZON = True  # Set True if Tilt=90 deg points horizontally forward
+raw_rows = []
 xData = []
 yData = []
 zData = []
 
 try:
     with serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1) as sr:
+        sr.reset_input_buffer()
+        sr.write(b'S\n')
         print(f"Connected to {SERIAL_PORT}. Waiting for '# Scan start'...")
         scanning = False
 
@@ -25,6 +27,7 @@ try:
 
             if line == "# Scan start":
                 scanning = True
+                raw_rows.clear()
                 xData.clear()
                 yData.clear()
                 zData.clear()
@@ -46,34 +49,39 @@ try:
                 pan_rad = math.radians(pan_deg)
                 elev_deg = (tilt_deg - 90.0) if TILT_CENTER_IS_HORIZON else tilt_deg
                 tilt_rad = math.radians(elev_deg)
-
-                xData.append(dist * math.cos(tilt_rad) * math.cos(pan_rad))
-                yData.append(dist * math.cos(tilt_rad) * math.sin(pan_rad))
-                zData.append(dist * math.sin(tilt_rad))
+                x = dist * math.cos(tilt_rad) * math.cos(pan_rad)
+                y = dist * math.cos(tilt_rad) * math.sin(pan_rad)
+                z = dist * math.sin(tilt_rad)
+                xData.append(x)
+                yData.append(y)
+                zData.append(z)
+                raw_rows.append([pan_deg, tilt_deg, dist, round(x, 2), round(y, 2), round(z, 2)])
+                if len(xData) % 50 == 0:
+                    print(f"captured {len(xData)} valid points (Tilt = {tilt_deg:.0f}deg)")
             except ValueError:
                 pass
-
-    if not xData:
-        print("No valid points captured. Check sensor wiring, power, and range.")
-    else:
-        fig = plt.figure(figsize=(10, 8))
-        ax = fig.add_subplot(111, projection='3d')
-
-        scatter = ax.scatter(xData, yData, zData, c=zData, cmap='viridis', marker='.')
-        ax.set_xlabel('X Axis (cm)')
-        ax.set_ylabel('Y Axis (cm)')
-        ax.set_zlabel('Z Axis (cm) [Height]')
-        ax.set_title('3D Topographical Point Cloud')
-        fig.colorbar(scatter, ax=ax, label='Elevation (cm)')
-
-        # Clamp spans to >0 so flat planes or single points don't crash Matplotlib
-        aspect = (
-            max(float(np.ptp(xData)), 1.0),
-            max(float(np.ptp(yData)), 1.0),
-            max(float(np.ptp(zData)), 1.0),
-        )
-        ax.set_box_aspect(aspect)
-        plt.show()
-
+except KeyboardInterrupt:
+    print(f"\nScan interrupted by user. Plotting {len(xData)} captured points...")
 except serial.SerialException as e:
     print(f"Error: Could not open {SERIAL_PORT} ({e})")
+
+if not xData:
+    print("No valid points captured. Check wiring, voltage divider, power, and range.")
+else:
+    fig = plt.figure(figsize=(10, 8))
+    ax = fig.add_subplot(111, projection='3d')
+    scatter = ax.scatter(xData, yData, zData, c=zData, cmap='viridis', s=12)
+    ax.scatter([0], [0], [0], c='red', marker='^', s=80, label='Scanner Origin')
+    ax.set_xlabel('X Axis (cm) [Right/Left]')
+    ax.set_ylabel('Y Axis (cm) [Depth]')
+    ax.set_zlabel('Z Axis (cm) [Height]')
+    ax.set_title('3D Topographical Point Cloud')
+    ax.legend()
+    fig.colorbar(scatter, ax=ax, label='Elevation (cm)')
+    aspect = (
+        max(float(np.ptp(xData)), 1.0),
+        max(float(np.ptp(yData)), 1.0),
+        max(float(np.ptp(zData)), 1.0),
+    )
+    ax.set_box_aspect(aspect)
+    plt.show()
