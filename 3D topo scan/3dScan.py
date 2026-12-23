@@ -6,6 +6,8 @@ import datetime
 import csv
 
 # CONFIGURATION
+SilentCount = 0
+MaxtimeOut = 10
 SERIAL_PORT = 'COM3'
 BAUD_RATE = 115200
 TILT_CENTER_IS_HORIZON = True  # Set True if Tilt=90 deg points horizontally forward
@@ -31,9 +33,15 @@ try:
         while True:
             raw = sr.readline()
             if not raw:
+                if scanning:
+                    SilentCount += 1
+                    if SilentCount >= MaxtimeOut:
+                        print("Timeout: no data received mid-scan. Plotting captured points...")
+                        break
                 if not scanning:
                     sr.write(b'S\n')  # retry if esp32 was still booting
                 continue
+            SilentCount = 0
             # Decode before checking the message contents
             line = raw.decode('utf-8', errors='ignore').strip()
             if line.startswith("# Ready"):
