@@ -4,87 +4,113 @@
 const int PanPin = 18;
 const int TiltPin = 19;
 const int TriggerPin = 26;
-const int EchoPin = 27;
+const int EchoPin = 27; // Connect HC-SR04 ECHO through a 1k/2k voltage divider!
 
 Servo PanServo;
 Servo TiltServo;
 
-// Adjust Tilt limits based on your bracket's physical clearance
-const int PanMin = 10;
-const int PanMax = 170;
-const int TiltMin = 10;
-const int TiltMax = 170;
-const int StepDelay = 65; // >= 60ms prevents indoor acoustic ghosting
+// Calibrated for front-hemisphere scan (Tilt = 90 is horizontal forward)
+const int PanMin = 15;
+const int PanMax = 165;
+const int TiltMin = 45;   // Adjust so sensor clears table/bracket
+const int TiltMax = 150;
+const int StepDeg = 5;
+const int StepDelay = 70; // Settle time for SG90 before pinging
+const int PingDelay = 55; // Prevents indoor ultrasonic ghosting between samples
 
 void setup() {
   Serial.begin(115200);
   pinMode(TriggerPin, OUTPUT);
   pinMode(EchoPin, INPUT);
-
   ESP32PWM::allocateTimer(0);
   ESP32PWM::allocateTimer(1);
-  ESP32PWM::allocateTimer(2);
-  ESP32PWM::allocateTimer(3);
-
   PanServo.setPeriodHertz(50);
-  PanServo.attach(PanPin, 500, 2400);
+  PanServo.attach(PanPin, 600, 2400);
   TiltServo.setPeriodHertz(50);
-  TiltServo.attach(TiltPin, 500, 2400);
-
-  PanServo.write(PanMin);
-  TiltServo.write(TiltMin);
-  delay(2000);
+  TiltServo.attach(TiltPin, 600, 2400);
+  PanServo.write(90);
+  TiltServo.write(90);
+  delay(1500);
+  Serial.println("# Ready. Send 'S' to start scan.");
 }
 
-float readSingleDist() {
+float readSingleDist() 
+{
   digitalWrite(TriggerPin, LOW);
   delayMicroseconds(2);
   digitalWrite(TriggerPin, HIGH);
   delayMicroseconds(10);
   digitalWrite(TriggerPin, LOW);
 
-  long interval = pulseIn(EchoPin, HIGH, 30000);
-  if (interval == 0) {
-    // Unstick budget HC-SR04 clones if ECHO latches HIGH
-    pinMode(EchoPin, OUTPUT);
-    digitalWrite(EchoPin, LOW);
-    delayMicroseconds(10);
-    pinMode(EchoPin, INPUT);
-    return -1.0;
+  // 25000 us timeout ≈ 428 cm max range
+  unsigned long interval = pulseIn(EchoPin, HIGH, 25000);
+  if (interval == 0) 
+  {
+    return -1.0f;
   }
   return (interval * 0.0343f) / 2.0f;
 }
 
-// Median of 3 samples suppresses single-ping ultrasonic spikes
-float getDist() {
-  float r[3];
-  for (int i = 0; i < 3; i++) {
-    r[i] = readSingleDist();
-    delay(25);
+// Median of valid readings only (ignores -1.0 timeouts)
+float getDist() 
+{
+  float valid[3];
+  int count = 0;
+  for (int i = 0; i < 3; i++) 
+  {
+    float d = readSingleDist();
+    if (d >= 2.0f && d <= 400.0f) 
+    {
+      valid[count++] = d;
+    }
+    if (i < 2) 
+    {
+      delay(PingDelay);
+    }
   }
-  // Sort 3 values
-  if (r[0] > r[1]) { float t = r[0]; r[0] = r[1]; r[1] = t; }
-  if (r[1] > r[2]) { float t = r[1]; r[1] = r[2]; r[2] = t; }
-  if (r[0] > r[1]) { float t = r[0]; r[0] = r[1]; r[1] = t; }
-  return r[1];
+  if (count == 0) 
+  {
+    return -1.0f;
+  }
+  if (count == 1) 
+  {
+    return valid[0];
+  }
+  if (count == 2) 
+  {
+    return (valid[0] + valid[1]) * 0.5f;
+  }
+  // Sort 3 valid samples
+  if (valid[0] > valid[1]) { float t = valid[0]; valid[0] = valid[1]; valid[1] = t; }
+  if (valid[1] > valid[2]) { float t = valid[1]; valid[1] = valid[2]; valid[2] = t; }
+  if (valid[0] > valid[1]) { float t = valid[0]; valid[0] = valid[1]; valid[1] = t; }
+  return valid[1];
 }
 
-void loop() {
+void runScan() 
+{
+  TiltServo.write(TiltMin);
+  PanServo.write(PanMin);
+  delay(450);
   Serial.println("# Scan start");
   bool panRight = true;
-
-  for (int tilt = TiltMin; tilt <= TiltMax; tilt += 5) {
+  for (int tilt = TiltMin; tilt <= TiltMax; tilt += StepDeg) 
+  {
     TiltServo.write(tilt);
     delay(StepDelay * 2);
-
-    if (panRight) {
-      for (int pan = PanMin; pan <= PanMax; pan += 5) {
+    if (panRight) 
+    {
+      for (int pan = PanMin; pan <= PanMax; pan += StepDeg)
+      {
         PanServo.write(pan);
         delay(StepDelay);
         Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
       }
-    } else {
-      for (int pan = PanMax; pan >= PanMin; pan -= 5) {
+    } 
+    else 
+    {
+      for (int pan = PanMax; pan >= PanMin; pan -= StepDeg) 
+      {
         PanServo.write(pan);
         delay(StepDelay);
         Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
@@ -92,11 +118,25 @@ void loop() {
     }
     panRight = !panRight;
   }
-
   Serial.println("# Scan complete. Returning home...");
-  delay(3000);
-  TiltServo.write(TiltMin);
+  TiltServo.write(90);
+  delay(500);
+  PanServo.write(90);
   delay(1000);
-  PanServo.write(PanMin);
-  delay(2000);
+}
+void loop() 
+{
+  if (Serial.available()) 
+  {
+    char cmd = Serial.read();
+    if (cmd == 'S' || cmd == 's') 
+    {
+      runScan();
+      while(Serial.available()) 
+      { 
+        Serial.read();
+      } // Clear any extra input
+      Serial.println("# Ready. Send 'S' to start scan.");
+    }
+  }
 }
