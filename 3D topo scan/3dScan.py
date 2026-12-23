@@ -1,4 +1,5 @@
 import math
+import time
 import serial
 import numpy as np
 import matplotlib.pyplot as plt
@@ -14,6 +15,13 @@ zData = []
 
 try:
     with serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1) as sr:
+        print(f"Connected to {SERIAL_PORT}.waiting for ESP32 ready ...")
+        # wait for 4s for esp32 boot/ready message after serial reset
+        time_start = time.time()
+        while time.time() - time_start < 4.0:
+            line = sr.readline().decode('utf-8', errors='ignore').strip()
+            if line.startswith("# Ready"):
+                break
         sr.reset_input_buffer()
         sr.write(b'S\n')
         print(f"Connected to {SERIAL_PORT}. Waiting for '# Scan start'...")
@@ -22,6 +30,8 @@ try:
         while True:
             raw = sr.readline()
             if not raw:
+                if not scanning:
+                    sr.write(b'S\n')  # retry if esp32 was still booting
                 continue
             line = raw.decode('utf-8', errors='ignore').strip()
 
