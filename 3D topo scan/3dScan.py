@@ -1,7 +1,6 @@
 import math
 import time
 import serial
-import numpy as np
 import matplotlib.pyplot as plt
 import datetime
 import csv
@@ -35,11 +34,15 @@ try:
                 if not scanning:
                     sr.write(b'S\n')  # retry if esp32 was still booting
                 continue
-            if line.startswith("# Ready"):
-                print("ESP32 reset mid-scan(most likely servo brownout)")
-                break
+            # Decode before checking the message contents
             line = raw.decode('utf-8', errors='ignore').strip()
-
+            if line.startswith("# Ready"):
+                if scanning:
+                    print("ESP32 reset mid-scan(most likely servo brownout)")
+                    break
+                else:
+                    sr.write(b'S\n')
+                    continue
             if line == "# Scan start":
                 scanning = True
                 raw_rows.clear()
@@ -48,19 +51,15 @@ try:
                 zData.clear()
                 print("Scan started, collecting points...")
                 continue
-
             if not scanning:
                 continue
-
             if line == "# Scan complete. Returning home...":
                 print(f"Scan complete ({len(xData)} valid points). Rendering 3D plot...")
                 break
-
             try:
                 pan_deg, tilt_deg, dist = map(float, line.split(','))
                 if dist < 2.0 or dist > 400.0:
                     continue
-
                 pan_rad = math.radians(pan_deg)
                 elev_deg = (tilt_deg - 90.0) if TILT_CENTER_IS_HORIZON else tilt_deg
                 tilt_rad = math.radians(elev_deg)
@@ -80,16 +79,15 @@ except KeyboardInterrupt:
 except serial.SerialException as e:
     print(f"Error: Could not open {SERIAL_PORT} ({e})")
 
-filename = f"scan_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-with open(filename, 'w', newline='') as f:
-    writer = csv.writer(f)
-    writer.writerow(['pan_deg', 'tilt_deg', 'dist_cm', 'x_cm', 'y_cm', 'z_cm'])
-    writer.writerows(raw_rows)
-print(f"Saved {len(raw_rows)} points to {filename}")
-
 if not xData:
     print("No valid points captured. Check wiring, voltage divider, power, and range.")
 else:
+    filename = f"scan_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    with open(filename, 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['pan_deg', 'tilt_deg', 'dist_cm', 'x_cm', 'y_cm', 'z_cm'])
+        writer.writerows(raw_rows)
+    print(f"Saved {len(raw_rows)} points to {filename}")
     fig = plt.figure(figsize=(10, 8))
     ax = fig.add_subplot(111, projection='3d')
     scatter = ax.scatter(xData, yData, zData, c=zData, cmap='viridis', s=12)
@@ -101,9 +99,9 @@ else:
     ax.legend()
     fig.colorbar(scatter, ax=ax, label='Elevation (cm)')
     aspect = (
-        max(float(np.ptp(xData)), 1.0),
-        max(float(np.ptp(yData)), 1.0),
-        max(float(np.ptp(zData)), 1.0),
+        max(max(xData + [0.0]) - min(xData + [0.0]), 1.0),
+        max(max(yData + [0.0]) - min(yData + [0.0]), 1.0),
+        max(max(zData + [0.0]) - min(zData + [0.0]), 1.0),
     )
     ax.set_box_aspect(aspect)
     plt.show()
