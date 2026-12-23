@@ -57,7 +57,7 @@ float getDist()
   for (int i = 0; i < 3; i++) 
   {
     float d = readSingleDist();
-    if (d >= 2.0f && d <= 400.0f) 
+    if (d >= 2.0f && d <= 275.0f) 
     {
       valid[count++] = d;
     }
