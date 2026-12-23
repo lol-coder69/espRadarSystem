@@ -90,8 +90,9 @@ float getDist()
 void runScan() 
 {
   TiltServo.write(TiltMin);
+  delay(350);
   PanServo.write(PanMin);
-  delay(450);
+  delay(650);
   Serial.println("# Scan start");
   bool panRight = true;
   for (int tilt = TiltMin; tilt <= TiltMax; tilt += StepDeg) 
