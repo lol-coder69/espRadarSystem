@@ -1,88 +1,100 @@
+#include <Arduino.h>
 #include <ESP32Servo.h>
-//pin definitions
+
 const int PanPin = 18;
 const int TiltPin = 19;
 const int TriggerPin = 26;
 const int EchoPin = 27;
+
 Servo PanServo;
 Servo TiltServo;
-//Scanning limits
+
+// Adjust Tilt limits based on your bracket's physical clearance
 const int PanMin = 10;
 const int PanMax = 170;
 const int TiltMin = 10;
 const int TiltMax = 170;
-const int StepDelay = 50;
-void setup()
-{
+const int StepDelay = 65; // >= 60ms prevents indoor acoustic ghosting
+
+void setup() {
   Serial.begin(115200);
   pinMode(TriggerPin, OUTPUT);
   pinMode(EchoPin, INPUT);
-  // ESP32 hardware timers must be allocated for smooth PWM
+
   ESP32PWM::allocateTimer(0);
   ESP32PWM::allocateTimer(1);
   ESP32PWM::allocateTimer(2);
   ESP32PWM::allocateTimer(3);
-  // Attach servos with specific min/max pulse widths for SG90s (usually 500us to 2400us)
+
   PanServo.setPeriodHertz(50);
   PanServo.attach(PanPin, 500, 2400);
   TiltServo.setPeriodHertz(50);
   TiltServo.attach(TiltPin, 500, 2400);
-  // Move to home position
+
   PanServo.write(PanMin);
   TiltServo.write(TiltMin);
-  delay(2000); 
-  // Give servos time to physically reach home
+  delay(2000);
 }
-float getDist() // --- Sensor Read Function ---
-{
+
+float readSingleDist() {
   digitalWrite(TriggerPin, LOW);
   delayMicroseconds(2);
   digitalWrite(TriggerPin, HIGH);
   delayMicroseconds(10);
   digitalWrite(TriggerPin, LOW);
-  long Interval = pulseIn(EchoPin, HIGH, 30000);
-  if(Interval == 0)
-  {
+
+  long interval = pulseIn(EchoPin, HIGH, 30000);
+  if (interval == 0) {
+    // Unstick budget HC-SR04 clones if ECHO latches HIGH
+    pinMode(EchoPin, OUTPUT);
+    digitalWrite(EchoPin, LOW);
+    delayMicroseconds(10);
+    pinMode(EchoPin, INPUT);
     return -1.0;
-    // Return -1 to indicate out of range (no echo received)
   }
-  return (Interval * 0.0343)/2.0;
-  // Convert time to distance (cm)
+  return (interval * 0.0343f) / 2.0f;
 }
-void loop() //Scanning and Data collection  
-{
-  bool PanRight = true;// Flag to control the snake pattern direction
-  for(int Tilt = TiltMin; Tilt <= TiltMax; Tilt = Tilt+5)
-  {
-    TiltServo.write(Tilt);
-    delay(StepDelay*2);// Inner loop: Pan Right to Left
-    if(PanRight)
-    {
-      // Inner loop: Pan Left to Right
-      for(int Pan = PanMin; Pan <= PanMax; Pan = Pan+5)
-      {
-        PanServo.write(Pan);
-        delay(StepDelay);
-        float Dist = getDist();
-        Serial.printf("%d,%d,%.2f\n",Pan,Tilt,Dist);
-      }
-    }
-    else
-    {
-      // Inner loop: Pan Right to Left
-      for(int Pan = PanMax; Pan >= PanMin; Pan = Pan-5)
-      {
-        PanServo.write(Pan);
-        delay(StepDelay);
-        float Dist = getDist();
-        Serial.printf("%d,%d,%.2f\n",Pan,Tilt,Dist);
-      }
-    }
-    PanRight = !PanRight;
+
+// Median of 3 samples suppresses single-ping ultrasonic spikes
+float getDist() {
+  float r[3];
+  for (int i = 0; i < 3; i++) {
+    r[i] = readSingleDist();
+    delay(25);
   }
-  // Scan complete. Pause, then return home to start again.
+  // Sort 3 values
+  if (r[0] > r[1]) { float t = r[0]; r[0] = r[1]; r[1] = t; }
+  if (r[1] > r[2]) { float t = r[1]; r[1] = r[2]; r[2] = t; }
+  if (r[0] > r[1]) { float t = r[0]; r[0] = r[1]; r[1] = t; }
+  return r[1];
+}
+
+void loop() {
+  Serial.println("# Scan start");
+  bool panRight = true;
+
+  for (int tilt = TiltMin; tilt <= TiltMax; tilt += 5) {
+    TiltServo.write(tilt);
+    delay(StepDelay * 2);
+
+    if (panRight) {
+      for (int pan = PanMin; pan <= PanMax; pan += 5) {
+        PanServo.write(pan);
+        delay(StepDelay);
+        Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
+      }
+    } else {
+      for (int pan = PanMax; pan >= PanMin; pan -= 5) {
+        PanServo.write(pan);
+        delay(StepDelay);
+        Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
+      }
+    }
+    panRight = !panRight;
+  }
+
   Serial.println("# Scan complete. Returning home...");
-  delay(3000);// Return home smoothly rather than snapping back instantly
+  delay(3000);
   TiltServo.write(TiltMin);
   delay(1000);
   PanServo.write(PanMin);
