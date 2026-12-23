@@ -8,6 +8,8 @@ import csv
 # CONFIGURATION
 SilentCount = 0
 MaxtimeOut = 10
+Comm_retry = 0 
+Max_CommTimeOut = 10
 SERIAL_PORT = 'COM3'
 BAUD_RATE = 115200
 TILT_CENTER_IS_HORIZON = True  # Set True if Tilt=90 deg points horizontally forward
@@ -37,6 +39,11 @@ try:
                     SilentCount += 1
                     if SilentCount >= MaxtimeOut:
                         print("Timeout: no data received mid-scan. Plotting captured points...")
+                        break
+                else:  # to avoid the infinite handshake loop when idle
+                    Comm_retry += 1
+                    if Comm_retry >= Max_CommTimeOut:
+                        print("Timeout : ESP never responded")
                         break
                 if not scanning:
                     sr.write(b'S\n')  # retry if esp32 was still booting
