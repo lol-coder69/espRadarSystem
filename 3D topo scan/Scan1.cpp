@@ -67,7 +67,7 @@ void LCD_showProgress(int pan, int tilt, float dist, int pct)
   }
   else
   {
-    snprintf(line1, sizeof(line1), "Dist: %6.1f cm", dist);  
+    snprintf(line1, sizeof(line1), "Dist: %6.1f cm ", dist);  
   }
   lcd->setCursor(0, 0);
   lcd->print(line0);
@@ -177,7 +177,7 @@ void returnHome()
   PanServo.write(90);
   delay(1000);
 }
-void runScan() 
+bool runScan() 
 {
   LCDWriteLines("Scanning...", "Please Wait");
   Serial.println("# Scan start");
@@ -194,51 +194,31 @@ void runScan()
   {
     TiltServo.write(tilt);
     delay(StepDelay * 2);
-    if (panRight) 
+    int panStart = panRight ? PanMin : PanMax;
+    int panStep   = panRight ? StepDeg : -StepDeg;
+    for(int i = 0;i < totalPan; i++)
     {
-      for (int pan = PanMin; pan <= PanMax; pan += StepDeg)
+      if(checkAbort())
       {
-        if(checkAbort())
-        {
-          Serial.println("Scan Aborted");
-          LCDWriteLines("Scan Aborted", "Returning Home");
-          returnHome();
-          return;
-        }
-        PanServo.write(pan);
-        delay(StepDelay);
-        float d = getDist();
-        donePts++;
-        int pct = (donePts * 100) / totalPts;
-        LCD_showProgress(pan, tilt, d, pct);
-        Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
+        LCDWriteLines("Scan Aborted", "Returning Home");
+        returnHome();
+        return false;
       }
-    } 
-    else 
-    {
-      for (int pan = PanMax; pan >= PanMin; pan -= StepDeg) 
-      {
-        if(checkAbort())
-        {
-          Serial.println("Scan Aborted");
-          LCDWriteLines("Scan Aborted", "Returning Home");
-          returnHome();
-          return;
-        }
-        PanServo.write(pan);
-        delay(StepDelay);
-        float d = getDist();
-        donePts++;
-        int pct = (donePts * 100) / totalPts;
-        LCD_showProgress(pan, tilt, d, pct);
-        Serial.printf("%d,%d,%.2f\n", pan, tilt, getDist());
-      }
+      int pan = panStart + (i * panStep);
+      PanServo.write(pan);
+      delay(StepDelay);
+      float d = getDist();
+      donePts++;
+      int pct = (donePts * 100) / totalPts;
+      LCD_showProgress(pan, tilt, d, pct);
+      Serial.printf("%d,%d,%.2f\n", pan,tilt,d);
     }
     panRight = !panRight;
   }
   LCDWriteLines("Scan Complete", "Returning Home");
-  Serial.println("# Scan complete. Returning home...");
+  Serial.printf("#scan complete");
   returnHome();
+  return true;
 }
 void loop() 
 {
@@ -247,12 +227,12 @@ void loop()
     char cmd = Serial.read();
     if (cmd == 'S' || cmd == 's') 
     {
-      runScan();
+      bool complete = runScan();
       while(Serial.available()) 
       { 
         Serial.read();
       } // Clear any extra input
-      LCDWriteLines("Scan Complete", "Ready for Next Scan");
+      LCDWriteLines(complete ? "Scan Complete" : "Scan Aborted", "Ready for Next");
       Serial.println("# Ready. Send 'S' to start scan.");
     }
   }
