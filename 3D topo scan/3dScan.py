@@ -47,7 +47,6 @@ try:
                         if Comm_retry >= Max_CommTimeOut:
                             print("Timeout : ESP never responded")
                             break
-                    if not scanning:
                         sr.write(b'S\n')  # retry if esp32 was still booting
                     continue
                 SilentCount = 0
@@ -83,7 +82,7 @@ try:
                     elev_deg = (tilt_deg - 90.0) if TILT_CENTER_IS_HORIZON else tilt_deg
                     if TILT_INVERT:
                         elev_deg = -elev_deg
-                        tilt_rad = math.radians(elev_deg)
+                    tilt_rad = math.radians(elev_deg)
                     x = dist * math.cos(tilt_rad) * math.cos(pan_rad)
                     y = dist * math.cos(tilt_rad) * math.sin(pan_rad)
                     z = dist * math.sin(tilt_rad)
