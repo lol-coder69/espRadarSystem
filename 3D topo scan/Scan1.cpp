@@ -164,7 +164,7 @@ bool checkAbort()
     char abort = Serial.read();
     if(abort == 'X' || abort == 'x')
     {
-      Serial.println("Scan has been aborted by user");
+      Serial.println("# Scan has been aborted by user");
       return true;
     }
   }
@@ -216,7 +216,7 @@ bool runScan()
     panRight = !panRight;
   }
   LCDWriteLines("Scan Complete", "Returning Home");
-  Serial.printf("#scan complete");
+  Serial.printf("# scan complete");
   returnHome();
   return true;
 }
